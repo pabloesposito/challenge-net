@@ -78,8 +78,8 @@ export default {
           motivo: this.form.motivo
         })
         this.$router.push('/consultas')
-      } catch {
-        alert('Error al procesar la solicitud')
+      } catch (error) {
+        alert(error.response?.data?.mensaje || 'Error al procesar la solicitud')
       }
     }
   }

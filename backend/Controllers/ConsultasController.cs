@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using ConsultasPlan.Contracts;
 using ConsultasPlan.Data;
 using ConsultasPlan.Models;
 using ConsultasPlan.Helpers;
@@ -10,6 +11,9 @@ namespace ConsultasPlan.Controllers;
 [Route("[controller]")]
 public class ConsultasController : ControllerBase
 {
+    private const string EspecialidadNutricion = "Nutrición";
+    private const int CupoAnualNutricion = 6;
+
     private readonly AppDbContext _context;
 
     public ConsultasController(AppDbContext context)
@@ -39,28 +43,78 @@ public class ConsultasController : ControllerBase
     }
 
     [HttpPost]
-    public async Task<IActionResult> CrearConsulta([FromBody] Consulta consulta)
+    public async Task<IActionResult> CrearConsulta([FromBody] CrearConsultaRequest request)
     {
-        var afiliado = await _context.Afiliados.FindAsync(consulta.AfiliadoId);
+        if (request.AfiliadoId is null or <= 0 ||
+            request.ProfesionalId is null or <= 0 ||
+            request.FechaHora is null ||
+            request.Modalidad is null)
+        {
+            return BadRequest(new { mensaje = "Los datos de la consulta son inválidos." });
+        }
+
+        var afiliado = await _context.Afiliados.FindAsync(request.AfiliadoId.Value);
         if (afiliado == null)
             return NotFound(new { mensaje = "Afiliado no encontrado." });
 
         if (afiliado.Bloqueado)
             return BadRequest(new { mensaje = "El afiliado se encuentra bloqueado para agendar consultas." });
 
-        var profesionalExiste = await _context.Profesionales.AnyAsync(p => p.Id == consulta.ProfesionalId);
-        if (!profesionalExiste)
+        var profesional = await _context.Profesionales.FindAsync(request.ProfesionalId.Value);
+        if (profesional == null)
             return NotFound(new { mensaje = "Profesional no encontrado." });
 
         var consultaConflicto = await _context.Consultas.AnyAsync(c =>
-            c.ProfesionalId == consulta.ProfesionalId &&
-            c.FechaHora == consulta.FechaHora &&
+            c.ProfesionalId == profesional.Id &&
+            c.FechaHora == request.FechaHora.Value &&
             c.Estado != EstadoConsulta.Cancelado);
         if (consultaConflicto)
             return BadRequest(new { mensaje = "El profesional ya tiene una consulta en ese horario." });
 
-        consulta.FechaCreacion = DateTime.UtcNow;
-        consulta.Estado = EstadoConsulta.Pendiente;
+        if (profesional.Especialidad == EspecialidadNutricion &&
+            request.Modalidad == ModalidadConsulta.Presencial)
+        {
+            var consultasQueConsumenCupo = _context.Consultas
+                .AsNoTracking()
+                .Where(c => c.AfiliadoId == afiliado.Id &&
+                            c.Modalidad == ModalidadConsulta.Presencial &&
+                            c.Estado != EstadoConsulta.Cancelado &&
+                            c.Profesional!.Especialidad == EspecialidadNutricion &&
+                            c.FechaHora.Year == request.FechaHora.Value.Year);
+
+            var consultasAnuales = await consultasQueConsumenCupo.CountAsync();
+            if (consultasAnuales >= CupoAnualNutricion)
+            {
+                return BadRequest(new
+                {
+                    codigo = "CUPO_NUTRICION_ANUAL_AGOTADO",
+                    mensaje = "El afiliado ya utilizó las 6 consultas presenciales de nutrición disponibles para este año."
+                });
+            }
+
+            var yaTieneConsultaEseMes = await consultasQueConsumenCupo.AnyAsync(c =>
+                c.FechaHora.Month == request.FechaHora.Value.Month);
+            if (yaTieneConsultaEseMes)
+            {
+                return BadRequest(new
+                {
+                    codigo = "CUPO_NUTRICION_MENSUAL_AGOTADO",
+                    mensaje = "El afiliado ya tiene una consulta presencial de nutrición en ese mes."
+                });
+            }
+        }
+
+        var consulta = new Consulta
+        {
+            AfiliadoId = afiliado.Id,
+            ProfesionalId = profesional.Id,
+            FechaHora = request.FechaHora.Value,
+            Modalidad = request.Modalidad.Value,
+            Motivo = request.Motivo?.Trim() ?? string.Empty,
+            FechaCreacion = DateTime.UtcNow,
+            Estado = EstadoConsulta.Pendiente
+        };
+
         _context.Consultas.Add(consulta);
         await _context.SaveChangesAsync();
         return CreatedAtAction(nameof(GetById), new { id = consulta.Id }, consulta);
