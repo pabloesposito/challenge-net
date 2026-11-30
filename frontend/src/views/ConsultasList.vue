@@ -29,7 +29,7 @@
           <td>{{ consulta.motivo }}</td>
           <td>
             <router-link :to="`/consultas/${consulta.id}`">Ver</router-link>
-            <button class="btn-danger" style="margin-left: 8px" @click="cancelar(consulta.id)">Cancelar</button>
+            <button v-if="puedeCancelar(consulta)" class="btn-danger" style="margin-left: 8px" @click="cancelar(consulta.id)">Cancelar</button>
           </td>
         </tr>
       </tbody>
@@ -48,20 +48,31 @@ export default {
       consultas: []
     }
   },
-  async mounted() {
-    try {
-      const res = await consultasApi.getAll()
-      this.consultas = res.data
-    } catch {
-      alert('Error al procesar la solicitud')
-    }
+  mounted() {
+    this.cargarConsultas()
   },
   methods: {
     formatFecha(fecha) {
       return new Date(fecha).toLocaleString('es-AR')
     },
+    puedeCancelar(consulta) {
+      return ['Pendiente', 'Confirmado'].includes(consulta.estado)
+    },
+    async cargarConsultas() {
+      try {
+        const res = await consultasApi.getAll()
+        this.consultas = res.data
+      } catch (error) {
+        alert(error.response?.data?.mensaje || 'Error al procesar la solicitud')
+      }
+    },
     async cancelar(id) {
-      await consultasApi.cancelar(id)
+      try {
+        await consultasApi.cancelar(id)
+        await this.cargarConsultas()
+      } catch (error) {
+        alert(error.response?.data?.mensaje || 'Error al procesar la solicitud')
+      }
     }
   }
 }

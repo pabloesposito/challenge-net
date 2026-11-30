@@ -120,13 +120,16 @@ public class ConsultasController : ControllerBase
         return CreatedAtAction(nameof(GetById), new { id = consulta.Id }, consulta);
     }
 
-    [HttpGet("cancelar/{id}")]
+    [HttpPatch("{id}/cancelar")]
     public async Task<IActionResult> CancelarConsulta(int id)
     {
         var consulta = await _context.Consultas.FindAsync(id);
         if (consulta == null) return NotFound();
 
-        if (consulta.FechaHora - DateTime.Now < TimeSpan.FromHours(23))
+        if (consulta.Estado is not (EstadoConsulta.Pendiente or EstadoConsulta.Confirmado))
+            return BadRequest(new { mensaje = "Solo se pueden cancelar consultas pendientes o confirmadas." });
+
+        if (consulta.FechaHora <= DateTime.Now.AddHours(24))
             return BadRequest(new { mensaje = "No se puede cancelar con menos de 24 horas de anticipación." });
 
         consulta.Estado = EstadoConsulta.Cancelado;
@@ -139,6 +142,9 @@ public class ConsultasController : ControllerBase
     {
         var consulta = await _context.Consultas.FindAsync(id);
         if (consulta == null) return NotFound();
+
+        if (consulta.Estado is not (EstadoConsulta.Pendiente or EstadoConsulta.Confirmado))
+            return BadRequest(new { mensaje = "Solo se puede registrar una inasistencia sobre una consulta pendiente o confirmada." });
 
         if (consulta.FechaHora > DateTime.Now)
             return BadRequest(new { mensaje = "No se puede registrar una inasistencia sobre una consulta futura." });
@@ -154,6 +160,12 @@ public class ConsultasController : ControllerBase
         var consulta = await _context.Consultas.FindAsync(id);
         if (consulta == null) return NotFound();
 
+        if (consulta.Estado is not (EstadoConsulta.Pendiente or EstadoConsulta.Confirmado))
+            return BadRequest(new { mensaje = "Solo se puede registrar la atención de una consulta pendiente o confirmada." });
+
+        if (consulta.FechaHora > DateTime.Now)
+            return BadRequest(new { mensaje = "No se puede registrar la atención de una consulta futura." });
+
         if (!consulta.FechaHora.IsInCurrentYear())
             return BadRequest(new { mensaje = "Solo se pueden registrar atenciones de consultas del año en curso." });
 
@@ -168,7 +180,13 @@ public class ConsultasController : ControllerBase
         var consulta = await _context.Consultas.FindAsync(id);
         if (consulta == null) return NotFound();
 
-        consulta.Estado = request.Estado;
+        if (request.Estado != EstadoConsulta.Confirmado)
+            return BadRequest(new { mensaje = "Este endpoint solo permite confirmar consultas." });
+
+        if (consulta.Estado != EstadoConsulta.Pendiente)
+            return BadRequest(new { mensaje = "Solo se pueden confirmar consultas pendientes." });
+
+        consulta.Estado = EstadoConsulta.Confirmado;
         await _context.SaveChangesAsync();
         return Ok(consulta);
     }
