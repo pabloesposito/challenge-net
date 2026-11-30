@@ -15,7 +15,7 @@
       <div style="display: flex; gap: 10px">
         <button v-if="consulta.estado === 'Pendiente'" @click="confirmar">Confirmar consulta</button>
         <button v-if="puedeGestionar && !esFutura" @click="registrarAtencion">Registrar atención</button>
-        <button v-if="puedeGestionar" class="btn-danger" @click="cancelar">Cancelar consulta</button>
+        <button v-if="puedeCancelar" class="btn-danger" @click="cancelar">Cancelar consulta</button>
         <button v-if="puedeGestionar && !esFutura" @click="marcarInasistencia">Marcar inasistencia</button>
       </div>
     </div>
@@ -36,6 +36,10 @@ export default {
   computed: {
     puedeGestionar() {
       return this.consulta !== null && ['Pendiente', 'Confirmado'].includes(this.consulta.estado)
+    },
+    puedeCancelar() {
+      const limiteCancelacion = new Date(Date.now() + 24 * 60 * 60 * 1000)
+      return this.puedeGestionar && new Date(this.consulta.fechaHora) > limiteCancelacion
     },
     esFutura() {
       return this.consulta !== null && new Date(this.consulta.fechaHora) > new Date()
