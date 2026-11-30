@@ -41,5 +41,15 @@ El cliente levanta en **http://localhost:5173**.
 ```
 /
 ├── backend/     # API REST (.NET 8 · EF Core · SQLite)
+│   ├── Contracts/  # Requests que recibe la API
+│   ├── Services/   # Reglas de negocio de consultas y cupos
+│   └── Tests/      # Pruebas xUnit con SQLite en memoria
 └── frontend/    # SPA (Vue 3 · Vite)
+```
+
+## Pruebas automatizadas
+
+```bash
+cd backend
+dotnet test Tests/ConsultasPlan.Tests.csproj -c Release --no-restore
 ```

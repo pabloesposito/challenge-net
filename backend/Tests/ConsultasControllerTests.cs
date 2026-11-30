@@ -3,6 +3,7 @@ using ConsultasPlan.Contracts;
 using ConsultasPlan.Controllers;
 using ConsultasPlan.Data;
 using ConsultasPlan.Models;
+using ConsultasPlan.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -237,7 +238,7 @@ public class ConsultasControllerTests
         {
             _connection = connection;
             Context = context;
-            Controller = new ConsultasController(context);
+            Controller = new ConsultasController(new ConsultasService(context));
         }
 
         public AppDbContext Context { get; }
