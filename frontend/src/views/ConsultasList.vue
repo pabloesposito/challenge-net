@@ -1,6 +1,7 @@
 <template>
   <div>
     <h2>Consultas</h2>
+    <p v-if="consultas.length" class="list-note">Las próximas consultas se muestran primero.</p>
     <table v-if="consultas.length">
       <thead>
         <tr>
@@ -16,7 +17,7 @@
         </tr>
       </thead>
       <tbody>
-        <tr v-for="consulta in consultas" :key="consulta.id">
+        <tr v-for="consulta in consultasOrdenadas" :key="consulta.id">
           <td>{{ consulta.id }}</td>
           <td>{{ consulta.afiliado?.nombreCompleto }}</td>
           <td>{{ consulta.profesional?.nombreCompleto }}</td>
@@ -51,12 +52,36 @@ export default {
   mounted() {
     this.cargarConsultas()
   },
+  computed: {
+    consultasOrdenadas() {
+      const ahora = new Date()
+
+      return [...this.consultas].sort((a, b) => {
+        const aEsProxima = this.esProxima(a, ahora)
+        const bEsProxima = this.esProxima(b, ahora)
+
+        if (aEsProxima && bEsProxima) {
+          return new Date(a.fechaHora) - new Date(b.fechaHora)
+        }
+
+        if (aEsProxima) return -1
+        if (bEsProxima) return 1
+
+        return new Date(b.fechaHora) - new Date(a.fechaHora)
+      })
+    }
+  },
   methods: {
     formatFecha(fecha) {
       return new Date(fecha).toLocaleString('es-AR')
     },
     puedeCancelar(consulta) {
-      return ['Pendiente', 'Confirmado'].includes(consulta.estado)
+      const limiteCancelacion = new Date(Date.now() + 24 * 60 * 60 * 1000)
+      return this.esProxima(consulta) && new Date(consulta.fechaHora) > limiteCancelacion
+    },
+    esProxima(consulta, ahora = new Date()) {
+      return ['Pendiente', 'Confirmado'].includes(consulta.estado) &&
+        new Date(consulta.fechaHora) > ahora
     },
     async cargarConsultas() {
       try {
@@ -90,4 +115,5 @@ export default {
 .badge-cancelado    { background: #f8d7da; color: #721c24; }
 .badge-atendido     { background: #d1ecf1; color: #0c5460; }
 .badge-inasistencia { background: #e2e3e5; color: #383d41; }
+.list-note { margin: -12px 0 16px; color: #666; font-size: 14px; }
 </style>
