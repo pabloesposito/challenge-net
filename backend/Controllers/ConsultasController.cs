@@ -53,6 +53,12 @@ public class ConsultasController : ControllerBase
             return BadRequest(new { mensaje = "Los datos de la consulta son inválidos." });
         }
 
+        if (request.FechaHora.Value <= DateTime.Now)
+            return BadRequest(new { mensaje = "La fecha y hora de la consulta debe ser futura." });
+
+        if (string.IsNullOrWhiteSpace(request.Motivo))
+            return BadRequest(new { mensaje = "El motivo de la consulta es obligatorio." });
+
         var afiliado = await _context.Afiliados.FindAsync(request.AfiliadoId.Value);
         if (afiliado == null)
             return NotFound(new { mensaje = "Afiliado no encontrado." });
